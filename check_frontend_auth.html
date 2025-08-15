@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend Auth Check</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+        .warning { background-color: #fff3cd; color: #856404; }
+        pre { background-color: #f8f9fa; padding: 10px; border-radius: 5px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>Frontend Authentication Check</h1>
+    
+    <div id="results"></div>
+    
+    <script>
+        function checkAuth() {
+            const results = document.getElementById('results');
+            let html = '';
+            
+            // Check localStorage
+            const token = localStorage.getItem('cortex_token');
+            const user = localStorage.getItem('cortex_user');
+            const apiKey = localStorage.getItem('cortex_api_key');
+            
+            html += '<h2>LocalStorage Contents:</h2>';
+            html += `<div class="status ${token ? 'success' : 'error'}">`;
+            html += `<strong>Token:</strong> ${token ? token.substring(0, 20) + '...' : 'Not found'}`;
+            html += '</div>';
+            
+            html += `<div class="status ${user ? 'success' : 'error'}">`;
+            html += `<strong>User:</strong> ${user ? 'Found' : 'Not found'}`;
+            if (user) {
+                try {
+                    const userObj = JSON.parse(user);
+                    html += `<pre>${JSON.stringify(userObj, null, 2)}</pre>`;
+                } catch (e) {
+                    html += ` (Invalid JSON: ${e.message})`;
+                }
+            }
+            html += '</div>';
+            
+            html += `<div class="status ${apiKey ? 'success' : 'warning'}">`;
+            html += `<strong>API Key:</strong> ${apiKey ? apiKey.substring(0, 10) + '...' : 'Not found'}`;
+            html += '</div>';
+            
+            // Test API call
+            html += '<h2>API Test:</h2>';
+            
+            if (token) {
+                fetch('/api/v1/auth/api-keys', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                })
+                .then(response => {
+                    html += `<div class="status ${response.ok ? 'success' : 'error'}">`;
+                    html += `<strong>API Keys Endpoint:</strong> ${response.status} ${response.statusText}`;
+                    html += '</div>';
+                    
+                    if (response.ok) {
+                        return response.json();
+                    } else {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                })
+                .then(data => {
+                    html += `<div class="status success">`;
+                    html += `<strong>API Keys Response:</strong>`;
+                    html += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+                    html += '</div>';
+                    
+                    // Test usage endpoint
+                    if (data.data && data.data.length > 0) {
+                        const keyId = data.data[0].id;
+                        return fetch(`/api/v1/auth/api-keys/${keyId}/usage?days=7`, {
+                            headers: {
+                                'Authorization': `Bearer ${token}`,
+                                'Content-Type': 'application/json'
+                            }
+                        });
+                    }
+                })
+                .then(response => {
+                    if (response) {
+                        html += `<div class="status ${response.ok ? 'success' : 'error'}">`;
+                        html += `<strong>Usage Endpoint:</strong> ${response.status} ${response.statusText}`;
+                        html += '</div>';
+                        
+                        if (response.ok) {
+                            return response.json();
+                        }
+                    }
+                })
+                .then(data => {
+                    if (data) {
+                        html += `<div class="status success">`;
+                        html += `<strong>Usage Response:</strong>`;
+                        html += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+                        html += '</div>';
+                    }
+                })
+                .catch(error => {
+                    html += `<div class="status error">`;
+                    html += `<strong>API Error:</strong> ${error.message}`;
+                    html += '</div>';
+                })
+                .finally(() => {
+                    results.innerHTML = html;
+                });
+            } else {
+                html += '<div class="status error">No token found - cannot test API calls</div>';
+                results.innerHTML = html;
+            }
+        }
+        
+        // Run check when page loads
+        checkAuth();
+    </script>
+</body>
+</html>
